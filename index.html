@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Les océans de commerce — 1650–1800</title>
+  <meta name="description" content="Simulation économique pédagogique : commerce mondial 1650–1800 (Âge du commerce)." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧭</text></svg>">
+  <!-- Tailwind (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React + ReactDOM (CDN) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- Babel for in-browser JSX transpilation (teaching convenience) -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    html, body { height: 100%; }
+    body { background: linear-gradient(to bottom, #f0f9ff, #fffbeb); }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo, useEffect } = React;
+
+    function mulberry32(a) {
+      return function () {
+        let t = (a += 0x6d2b79f5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    function hashStringToSeed(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    const i18n = {
+      en: {
+        title: "Age of Trade: 1650–1800 (Classroom Edition)",
+        setup: "Setup",
+        country: "Country",
+        turns: "Turns",
+        ships: "Ships",
+        treasury: "Treasury",
+        startGame: "Start Game",
+        resolveTurn: "Resolve Turn",
+        nextTurn: "Next Turn",
+        currentYear: "Year",
+        market: "Market & Routes",
+        events: "Events",
+        allocations: "Allocate Ships",
+        reset: "Reset",
+        export: "Export Save",
+        import: "Import Save",
+        includeSensitive: "Include sensitive/ethical topics (e.g., slavery) with context",
+        classroomSeed: "Classroom Seed (same seed = same event deck)",
+        instructions: "Instructions",
+        objectives: "Learning Objectives",
+        on: "On",
+        off: "Off",
+        ethicalNote: "Historical Ethics Note",
+        endOfGame: "End of Game",
+        finalScore: "Final Score",
+        restart: "Restart",
+        purchaseShip: "Purchase Ship",
+        sellShip: "Sell Ship",
+        shipCost: "Ship Cost",
+        upkeep: "Per-Turn Upkeep",
+        notes: "Notes",
+        language: "Language",
+        classMode: "Classroom Mode",
+        difficulty: "Difficulty",
+        easy: "Easy",
+        standard: "Standard",
+        hard: "Hard",
+        route: "Route",
+        price: "Price",
+        risk: "Risk",
+        profit: "Profit Est.",
+        allocated: "Allocated",
+      },
+      fr: {
+        title: "Les océans de commerce : 1650–1800 (Édition classe)",
+        setup: "Configuration",
+        country: "Pays",
+        turns: "Tours",
+        ships: "Navires",
+        treasury: "Trésor",
+        startGame: "Lancer la partie",
+        resolveTurn: "Résoudre le tour",
+        nextTurn: "Tour suivant",
+        currentYear: "Année",
+        market: "Marché et routes",
+        events: "Événements",
+        allocations: "Affecter des navires",
+        reset: "Réinitialiser",
+        export: "Exporter la sauvegarde",
+        import: "Importer la sauvegarde",
+        includeSensitive: "Inclure les thèmes sensibles/éthiques (p. ex., l'esclavage) avec contexte",
+        classroomSeed: "Graine de classe (même graine = même série d'événements)",
+        instructions: "Consignes",
+        objectives: "Objectifs d'apprentissage",
+        on: "Activé",
+        off: "Désactivé",
+        ethicalNote: "Note éthique historique",
+        endOfGame: "Fin de partie",
+        finalScore: "Score final",
+        restart: "Recommencer",
+        purchaseShip: "Acheter un navire",
+        sellShip: "Vendre un navire",
+        shipCost: "Coût d'un navire",
+        upkeep: "Entretien par tour",
+        notes: "Remarques",
+        language: "Langue",
+        classMode: "Mode classe",
+        difficulty: "Difficulté",
+        easy: "Facile",
+        standard: "Standard",
+        hard: "Difficile",
+        route: "Route",
+        price: "Prix",
+        risk: "Risque",
+        profit: "Est. profit",
+        allocated: "Affectés",
+      },
+    };
+
+    const COUNTRIES = [
+      { key: "gb", name: "Grande-Bretagne", modifiers: { finance: 1.1, navy: 1.15, industry: 1.1 }, notes: "Actes de navigation; marine puissante; Compagnie des Indes orientales." },
+      { key: "nl", name: "Provinces-Unies (Pays-Bas)", modifiers: { finance: 1.15, navy: 1.05, industry: 1.0 }, notes: "Réseaux marchands; VOC; finance efficace." },
+      { key: "fr", name: "France", modifiers: { finance: 1.0, navy: 1.0, industry: 1.05 }, notes: "Population importante; Antilles/NA; rivale de la GB." },
+      { key: "es", name: "Espagne", modifiers: { finance: 0.95, navy: 0.95, industry: 0.9 }, notes: "Argent américain; empire colonial; marine fluctuante." },
+      { key: "pt", name: "Portugal", modifiers: { finance: 0.95, navy: 0.95, industry: 0.9 }, notes: "Îles atlantiques, Brésil; routes précoces en Asie et en Afrique." },
+    ];
+    const REGIONS = [
+      { key: "europe", name: "Europe (marchés intérieurs)" },
+      { key: "caribbean", name: "Caraïbes" },
+      { key: "na", name: "Amérique du Nord" },
+      { key: "wa", name: "Afrique de l'Ouest" },
+      { key: "india", name: "Inde" },
+      { key: "seasia", name: "Asie du Sud-Est" },
+      { key: "china", name: "Chine" },
+      { key: "sam", name: "Amérique du Sud" },
+    ];
+    const COMMODITIES = [
+      { key: "sugar", name: "Sucre", region: "caribbean", basePrice: 8, vol: 0.2, ethical: "slaveLabor" },
+      { key: "coffee", name: "Café", region: "caribbean", basePrice: 7, vol: 0.18, ethical: "slaveLabor" },
+      { key: "tobacco", name: "Tabac", region: "na", basePrice: 6, vol: 0.15 },
+      { key: "furs", name: "Fourrures", region: "na", basePrice: 5, vol: 0.12 },
+      { key: "textiles", name: "Toiles (indiennes)", region: "india", basePrice: 8, vol: 0.22 },
+      { key: "spices", name: "Épices", region: "seasia", basePrice: 9, vol: 0.25 },
+      { key: "tea", name: "Thé", region: "china", basePrice: 10, vol: 0.25 },
+      { key: "silver", name: "Argent", region: "sam", basePrice: 11, vol: 0.3 },
+    ];
+    const EVENT_LIBRARY = [
+      { key: "navActs", years: [1651, 1700], text: "Actes de navigation (GB) : profits domestiques en hausse, coûts rivaux plus élevés dans les ports britanniques.", effects: () => ({ priceMultByCountry: { gb: 1.08 }, costMultByCountry: { gb: 0.96 } }) },
+      { key: "angloDutchWar", years: [1652, 1674], text: "Guerres anglo-néerlandaises : risque naval accru pour GB & NL.", effects: () => ({ riskAddForCountries: { gb: 0.07, nl: 0.07 } }) },
+      { key: "gloriousRev", years: [1688, 1705], text: "Réformes financières en GB : crédit moins cher, finance améliorée.", effects: () => ({ priceMultByCountry: { gb: 1.03 }, upkeepMultByCountry: { gb: 0.97 } }) },
+      { key: "warSpanishSuccession", years: [1701, 1714], text: "Guerre de Succession d'Espagne : risque maritime accru.", effects: () => ({ riskAddGlobal: 0.05 }) },
+      { key: "sevenYearsWar", years: [1756, 1763], text: "Guerre de Sept Ans : GB vs FR; risque ↑; routes Asie & AN volatiles.", effects: () => ({ riskAddGlobal: 0.06, volMultByRegion: { india: 1.2, na: 1.2 } }) },
+      { key: "teaCraze", years: [1700, 1800], text: "Hausse de la demande européenne de thé/café.", effects: () => ({ priceMultByCommodity: { tea: 1.05, coffee: 1.04 } }) },
+      { key: "haiti", years: [1791, 1804], text: "Révolution haïtienne : perturbations sucre/café (abolition de l'esclavage à Haïti).", effects: () => ({ priceMultByCommodity: { sugar: 1.15, coffee: 1.1 }, volMultByRegion: { caribbean: 1.5 } }), sensitive: true },
+      { key: "americanRev", years: [1775, 1783], text: "Révolution américaine : commerce nord-atlantique perturbé.", effects: () => ({ volMultByRegion: { na: 1.35 }, riskAddGlobal: 0.04 }) },
+      { key: "piracy", years: [1650, 1730], text: "Âge d'or de la piraterie : risques accrus aux Caraïbes.", effects: () => ({ riskAddByRegion: { caribbean: 0.06 } }) },
+      { key: "slaveTradeProfit", years: [1650, 1800], text: "La traite transatlantique a soutenu les profits des plantations (enjeux éthiques).", effects: () => ({ priceMultByCommodity: { sugar: 1.05, coffee: 1.03 } }), sensitive: true },
+    ];
+
+    function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+    function download(filename, text) {
+      const element = document.createElement("a");
+      const file = new Blob([text], { type: "application/json" });
+      element.href = URL.createObjectURL(file);
+      element.download = filename;
+      document.body.appendChild(element);
+      element.click();
+    }
+    function currency(n) { return `£${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`; }
+
+    function App() {
+      const [lang, setLang] = useState("fr"); // default: French
+      const t = i18n[lang];
+
+      // Setup state (with your requested defaults)
+      const [selectedCountry, setSelectedCountry] = useState("fr");
+      const [turns, setTurns] = useState(10);
+      const [difficulty, setDifficulty] = useState("standard");
+      const [includeSensitive, setIncludeSensitive] = useState(true); // default ON
+      const [classSeed, setClassSeed] = useState("HISTORY-1650-MOOSEJAW");
+      const [started, setStarted] = useState(false);
+
+      // Game state
+      const [currentTurn, setCurrentTurn] = useState(0);
+      const [treasury, setTreasury] = useState(1000);
+      const [ships, setShips] = useState(8);
+      const [allocations, setAllocations] = useState({});
+      const [prices, setPrices] = useState({});
+      const [log, setLog] = useState([]);
+      const [activeEvents, setActiveEvents] = useState([]);
+
+      const config = useMemo(() => {
+        switch (difficulty) {
+          case "easy": return { shipCost: 120, upkeep: 6, baseRisk: 0.03 };
+          case "hard": return { shipCost: 180, upkeep: 9, baseRisk: 0.06 };
+          default: return { shipCost: 150, upkeep: 7.5, baseRisk: 0.045 };
+        }
+      }, [difficulty]);
+
+      const country = useMemo(() => COUNTRIES.find((c) => c.key === selectedCountry), [selectedCountry]);
+
+      const yearStart = 1650;
+      const yearEnd = 1800;
+      const yearsPerTurn = Math.floor((yearEnd - yearStart) / turns);
+      const year = yearStart + currentTurn * yearsPerTurn;
+
+      const rng = useMemo(() => mulberry32(hashStringToSeed(classSeed + "|" + currentTurn)), [classSeed, currentTurn]);
+
+      useEffect(() => {
+        if (!started) return;
+        const p = {};
+        COMMODITIES.forEach((c) => (p[c.key] = c.basePrice * (0.9 + 0.2 * rng())));
+        setPrices(p);
+        drawEvents(year, includeSensitive, setActiveEvents, rng);
+        setLog([`Partie commencée en tant que ${country.name} en ${yearStart}.`]);
+      }, [started]);
+
+      function drawEvents(year, includeSensitive, setActive, rng) {
+        const pool = EVENT_LIBRARY.filter((ev) => {
+          const [a, b] = ev.years;
+          const inWindow = year >= a && year <= b;
+          const allowed = includeSensitive || !ev.sensitive;
+          return inWindow && allowed;
+        });
+        const events = [];
+        pool.forEach((ev) => { if (rng() < 0.25) events.push(ev); });
+        setActive(events.slice(0, 3));
+      }
+
+      const turnModifiers = useMemo(() => {
+        const mods = { priceMultByCountry: {}, costMultByCountry: {}, upkeepMultByCountry: {}, priceMultByCommodity: {}, volMultByRegion: {}, riskAddByRegion: {}, riskAddForCountries: {}, riskAddGlobal: 0 };
+        activeEvents.forEach((ev) => {
+          const eff = ev.effects({});
+          Object.keys(eff || {}).forEach((k) => {
+            if (typeof eff[k] === "number") mods[k] = (mods[k] || 0) + eff[k];
+            else if (typeof eff[k] === "object") mods[k] = { ...(mods[k] || {}), ...eff[k] };
+          });
+        });
+        return mods;
+      }, [activeEvents]);
+
+      function regionRisk(regionKey) {
+        let r = config.baseRisk + (turnModifiers.riskAddGlobal || 0);
+        r += turnModifiers.riskAddByRegion?.[regionKey] || 0;
+        r += turnModifiers.riskAddForCountries?.[country.key] || 0;
+        r = r / (country.modifiers.navy || 1);
+        return clamp(r, 0.01, 0.35);
+      }
+
+      const pricePreview = useMemo(() => {
+        const out = {};
+        COMMODITIES.forEach((c) => {
+          const vol = c.vol * (turnModifiers.volMultByRegion?.[c.region] || 1);
+          const drift = 1 + (rng() * 2 - 1) * vol;
+          let price = (prices[c.key] || c.basePrice) * drift;
+          price *= turnModifiers.priceMultByCommodity?.[c.key] || 1;
+          price *= turnModifiers.priceMultByCountry?.[country.key] || 1;
+          price = clamp(price, c.basePrice * 0.5, c.basePrice * 2.2);
+          out[c.key] = price;
+        });
+        return out;
+      }, [prices, activeEvents, selectedCountry]);
+
+      function setAlloc(key, n) { setAllocations((prev) => ({ ...prev, [key]: clamp(n, 0, ships) })); }
+      function totalAllocated() { return Object.values(allocations).reduce((a, b) => a + (b || 0), 0); }
+      function estimatedProfit() {
+        let revenue = 0;
+        let costs = ships * (config.upkeep * (turnModifiers.upkeepMultByCountry?.[country.key] || 1));
+        Object.entries(allocations).forEach(([key, amt]) => {
+          const c = COMMODITIES.find((q) => q.key === key);
+          if (!c || !amt) return;
+          const price = pricePreview[key];
+          const risk = regionRisk(c.region);
+          const expectedLoss = risk * 0.5;
+          revenue += amt * price * (1 - expectedLoss) * (country.modifiers.industry || 1);
+        });
+        const net = revenue - costs;
+        return { revenue, costs, net };
+      }
+
+      function resolveTurn() {
+        let realizedRevenue = 0;
+        let shipLosses = 0;
+        const newPrices = { ...prices };
+        COMMODITIES.forEach((c) => {
+          const amt = allocations[c.key] || 0;
+          if (!amt) {
+            const vol = c.vol * (turnModifiers.volMultByRegion?.[c.region] || 1);
+            const drift = 1 + (rng() * 2 - 1) * vol;
+            let p = (prices[c.key] || c.basePrice) * drift;
+            p *= turnModifiers.priceMultByCommodity?.[c.key] || 1;
+            p *= turnModifiers.priceMultByCountry?.[country.key] || 1;
+            newPrices[c.key] = clamp(p, c.basePrice * 0.5, c.basePrice * 2.2);
+            return;
+          }
+          const risk = regionRisk(c.region);
+          let survivors = 0;
+          for (let i = 0; i < amt; i++) { if (rng() > risk) survivors++; }
+          shipLosses += amt - survivors;
+          const vol = c.vol * (turnModifiers.volMultByRegion?.[c.region] || 1);
+          const drift = 1 + (rng() * 2 - 1) * vol;
+          let price = (prices[c.key] || c.basePrice) * drift;
+          price *= turnModifiers.priceMultByCommodity?.[c.key] || 1;
+          price *= turnModifiers.priceMultByCountry?.[country.key] || 1;
+          price = clamp(price, c.basePrice * 0.5, c.basePrice * 2.2);
+          newPrices[c.key] = price;
+          realizedRevenue += survivors * price * (country.modifiers.industry || 1);
+        });
+        const upkeep = ships * (config.upkeep * (turnModifiers.upkeepMultByCountry?.[country.key] || 1));
+        const newShips = Math.max(0, ships - shipLosses);
+        const net = realizedRevenue - upkeep;
+        const turnLog = [ `${year}: Recettes ${currency(realizedRevenue)}, Entretien ${currency(upkeep)}, Net ${currency(net)}.` ];
+        if (shipLosses > 0) turnLog.push(`${shipLosses} navire(s) perdus (guerre/piraterie/météo).`);
+        if (activeEvents.length) turnLog.push(`Événements : ${activeEvents.map((e) => e.text).join(" | ")}`);
+        setTreasury((x) => x + Math.round(net));
+        setShips(newShips);
+        setPrices(newPrices);
+        setLog((prev) => [...turnLog, ...prev].slice(0, 12));
+      }
+
+      function nextTurn() {
+        if (currentTurn + 1 >= turns) return;
+        setCurrentTurn((t) => t + 1);
+        drawEvents(year + yearsPerTurn, includeSensitive, setActiveEvents, rng);
+      }
+      function startGame() { setStarted(true); setCurrentTurn(0); setShips(8); setTreasury(1000); setAllocations({}); setLog([]); }
+      function resetGame() { setStarted(false); setCurrentTurn(0); setAllocations({}); setLog([]); setActiveEvents([]); }
+      function buyShip() { if (treasury >= config.shipCost) { setTreasury((t) => t - config.shipCost); setShips((s) => s + 1); } }
+      function sellShip() { if (ships > 0) { setShips((s) => s - 1); setTreasury((t) => t + Math.round(config.shipCost * 0.6)); } }
+      function exportSave() {
+        const save = { lang, selectedCountry, turns, difficulty, includeSensitive, classSeed, started, currentTurn, treasury, ships, allocations, prices, log, year };
+        download(`oceans-de-commerce-save.json`, JSON.stringify(save, null, 2));
+      }
+      function importSave(evt) {
+        const file = evt.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const data = JSON.parse(e.target.result);
+            setLang(data.lang || "fr");
+            setSelectedCountry(data.selectedCountry || "fr");
+            setTurns(data.turns || 10);
+            setDifficulty(data.difficulty || "standard");
+            setIncludeSensitive(!!data.includeSensitive);
+            setClassSeed(data.classSeed || "HISTORY-1650-MOOSEJAW");
+            setStarted(!!data.started);
+            setCurrentTurn(data.currentTurn || 0);
+            setTreasury(data.treasury || 1000);
+            setShips(data.ships || 8);
+            setAllocations(data.allocations || {});
+            setPrices(data.prices || {});
+            setLog(data.log || []);
+          } catch (e) { alert("Fichier non valide"); }
+        };
+        reader.readAsText(file);
+      }
+
+      const score = useMemo(() => { const shipAsset = ships * Math.round(config.shipCost * 0.8); return treasury + shipAsset; }, [ships, treasury, config.shipCost]);
+
+      function Stat({ label, value }) {
+        return (
+          <div className="flex items-center justify-between rounded-xl bg-white/60 p-3 shadow">
+            <div className="text-slate-600 text-sm">{label}</div>
+            <div className="text-slate-900 font-semibold">{value}</div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="min-h-screen w-full text-slate-900">
+          <div className="max-w-7xl mx-auto p-4 md:p-6 lg:p-8">
+            <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
+              <div>
+                <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">{t.title}</h1>
+                <p className="text-slate-600 text-sm mt-1 max-w-2xl">
+                  Simulez le commerce mondial (1650–1800) en tant que Grande-Bretagne, Provinces‑Unies, France, Espagne ou Portugal. Affectez des navires, réagissez aux événements, et faites prospérer votre trésor — tout en discutant des enjeux éthiques.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="text-sm text-slate-600">{t.language}</label>
+                <select className="rounded-xl bg-white/80 px-3 py-2 shadow" value={lang} onChange={(e) => setLang(e.target.value)}>
+                  <option value="en">English</option>
+                  <option value="fr">Français</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+              <div className="lg:col-span-1 space-y-4">
+                <div className="rounded-2xl bg-white/70 p-4 shadow">
+                  <h2 className="font-bold mb-3">{t.setup}</h2>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-sm block mb-1">{t.country}</label>
+                      <select disabled={started} value={selectedCountry} onChange={(e) => setSelectedCountry(e.target.value)} className="w-full rounded-xl bg-white/90 px-3 py-2">
+                        {COUNTRIES.map((c) => (<option key={c.key} value={c.key}>{c.name}</option>))}
+                      </select>
+                      <p className="text-xs text-slate-500 mt-1">{COUNTRIES.find(c=>c.key===selectedCountry)?.notes}</p>
+                    </div>
+                    <div>
+                      <label className="text-sm block mb-1">{t.turns}: {turns}</label>
+                      <input type="range" min={6} max={18} value={turns} disabled={started} onChange={(e) => setTurns(parseInt(e.target.value))} className="w-full" />
+                      <p className="text-xs text-slate-500 mt-1">1650 → 1800 (~{yearsPerTurn} ans/tour)</p>
+                    </div>
+                    <div>
+                      <label className="text-sm block mb-1">{t.difficulty}</label>
+                      <div className="flex gap-2">
+                        {["easy","standard","hard"].map((d)=>(
+                          <button key={d} disabled={started} onClick={()=>setDifficulty(d)} className={`px-3 py-2 rounded-xl text-sm shadow ${difficulty===d? "bg-sky-600 text-white":"bg-white"}`}>
+                            {d==="easy"? t.easy : d==="hard"? t.hard : t.standard}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-sm block mb-1">{t.classroomSeed}</label>
+                      <input type="text" disabled={started} value={classSeed} onChange={(e)=>setClassSeed(e.target.value)} className="w-full rounded-xl bg-white/90 px-3 py-2" />
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <input id="sens" type="checkbox" disabled={started} checked={includeSensitive} onChange={(e)=>setIncludeSensitive(e.target.checked)} />
+                      <label htmlFor="sens" className="text-sm">{t.includeSensitive}</label>
+                    </div>
+                    <div className="flex gap-2">
+                      {!started ? (
+                        <button onClick={startGame} className="flex-1 rounded-xl bg-emerald-600 text-white px-3 py-2 shadow">{t.startGame}</button>
+                      ) : (
+                        <button onClick={resolveTurn} className="flex-1 rounded-xl bg-emerald-600 text-white px-3 py-2 shadow">{t.resolveTurn}</button>
+                      )}
+                      <button onClick={resetGame} className="rounded-xl bg-rose-100 text-rose-700 px-3 py-2">{t.reset}</button>
+                    </div>
+                    <div className="flex gap-2 items-center">
+                      <button onClick={buyShip} className="rounded-xl bg-sky-600 text-white px-3 py-2 text-sm">+ {t.purchaseShip}</button>
+                      <button onClick={sellShip} className="rounded-xl bg-amber-600 text-white px-3 py-2 text-sm">− {t.sellShip}</button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Stat label={t.ships} value={ships} />
+                      <Stat label={t.treasury} value={currency(treasury)} />
+                      <Stat label={t.shipCost} value={currency(config.shipCost)} />
+                      <Stat label={t.upkeep} value={currency(config.upkeep)} />
+                    </div>
+                    <div className="flex gap-2 items-center">
+                      <button onClick={exportSave} className="rounded-xl bg-indigo-600 text-white px-3 py-2 text-sm">{t.export}</button>
+                      <label className="text-sm">
+                        <input type="file" accept="application/json" onChange={importSave} className="hidden" id="saveFile" />
+                        <span className="rounded-xl bg-indigo-100 text-indigo-700 px-3 py-2 text-sm cursor-pointer" onClick={()=>document.getElementById('saveFile').click()}>{t.import}</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white/70 p-4 shadow">
+                  <h2 className="font-bold mb-2">{t.instructions}</h2>
+                  <ol className="list-decimal pl-5 text-sm space-y-1 text-slate-700">
+                    <li>Choisissez un pays et le nombre de tours. Définissez la graine de classe et les thèmes sensibles si besoin.</li>
+                    <li>Chaque tour ≈ ~{yearsPerTurn} ans. Affectez des navires aux routes ci‑dessous.</li>
+                    <li>Cliquez <b>{t.resolveTurn}</b> : événements, risques (guerre/piraterie/météo) et profits s'appliquent.</li>
+                    <li>Achetez/vendez des navires. Surveillez votre <b>{t.treasury}</b> et les risques.</li>
+                    <li>Discutez la <b>{t.ethicalNote}</b> : qui profite, qui subit, et pourquoi ?</li>
+                  </ol>
+                </div>
+
+                <div className="rounded-2xl bg-white/70 p-4 shadow">
+                  <h2 className="font-bold mb-2">{t.objectives}</h2>
+                  <ul className="list-disc pl-5 text-sm space-y-1 text-slate-700">
+                    <li>Expliquer le mercantilisme et les monopoles d'État (compagnies à chartes).</li>
+                    <li>Analyser comment guerre, politiques et chocs de demande modifient marchés et risques.</li>
+                    <li>Évaluer le rôle du travail forcé et de l'empire dans les profits.</li>
+                    <li>Comparer les atouts nationaux : finance, marine, industrie, colonies.</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div className="lg:col-span-3 space-y-4">
+                <div className="rounded-2xl bg-white/70 p-4 shadow flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="text-5xl font-extrabold leading-none">{1650 + currentTurn * yearsPerTurn}</div>
+                    <div className="text-slate-600">{COUNTRIES.find((c) => c.key === selectedCountry)?.name}</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {currentTurn + 1 < turns ? (
+                      <button onClick={nextTurn} className="rounded-xl bg-amber-600 text-white px-3 py-2">{t.nextTurn}</button>
+                    ) : (
+                      <div className="text-amber-700 font-semibold">{t.endOfGame} — {t.finalScore}: {currency(score)}</div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white/70 p-4 shadow">
+                  <h2 className="font-bold mb-2">{t.events}</h2>
+                  {activeEvents.length === 0 ? (
+                    <p className="text-sm text-slate-600">—</p>
+                  ) : (
+                    <ul className="text-sm space-y-1">
+                      {activeEvents.map((ev) => (<li key={ev.key} className="p-2 rounded-lg bg-white/70">{ev.text}</li>))}
+                    </ul>
+                  )}
+                  <p className="text-xs text-slate-500 mt-2">{t.notes} : Les événements modifient prix, volatilité, entretien ou risque selon pays/région/produit.</p>
+                </div>
+
+                <div className="rounded-2xl bg-white/70 p-4 shadow">
+                  <h2 className="font-bold mb-3">{t.market}</h2>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="text-left text-slate-600">
+                          <th className="p-2">{t.route}</th>
+                          <th className="p-2">{t.price}</th>
+                          <th className="p-2">{t.risk}</th>
+                          <th className="p-2">{t.allocated}</th>
+                          <th className="p-2">{t.profit}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {COMMODITIES.map((c) => {
+                          const region = REGIONS.find((r) => r.key === c.region);
+                          const risk = regionRisk(c.region);
+                          const alloc = allocations[c.key] || 0;
+                          const est = Math.max(0, (pricePreview[c.key] || c.basePrice) * (1 - risk * 0.5) * (country.modifiers.industry || 1) - config.upkeep);
+                          return (
+                            <tr key={c.key} className="border-t border-slate-200/60">
+                              <td className="p-2"><div className="font-medium">{c.name}</div><div className="text-xs text-slate-500">{region?.name}</div></td>
+                              <td className="p-2">{currency(Math.round(pricePreview[c.key] || c.basePrice))}</td>
+                              <td className="p-2">{Math.round(risk * 100)}%</td>
+                              <td className="p-2">
+                                <div className="flex items-center gap-2">
+                                  <button onClick={() => setAlloc(c.key, Math.max(0, alloc - 1))} className="rounded-lg bg-slate-100 px-2 py-1">−</button>
+                                  <span className="min-w-6 text-center">{alloc}</span>
+                                  <button onClick={() => setAlloc(c.key, Math.min(ships, alloc + 1))} className="rounded-lg bg-slate-100 px-2 py-1">+</button>
+                                </div>
+                              </td>
+                              <td className="p-2">{currency(Math.round(est))} / navire</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="flex justify-between items-center mt-3 text-sm">
+                    <div className="text-slate-600">{t.ships}: <b>{ships}</b> — Affectés : <b>{totalAllocated()}</b></div>
+                    <div className="text-slate-600">Est. Net : <b>{currency(Math.round(estimatedProfit().net))}</b></div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="rounded-2xl bg-white/70 p-4 shadow min-h-[160px]">
+                    <h2 className="font-bold mb-2">Journal de tour</h2>
+                    <ul className="text-sm space-y-1 max-h-48 overflow-auto pr-2">
+                      {log.length === 0 ? (<li className="text-slate-500">—</li>) : (log.map((line, idx) => (<li key={idx} className="p-2 rounded-lg bg-white/70">{line}</li>)))}
+                    </ul>
+                  </div>
+                  <div className="rounded-2xl bg-white/70 p-4 shadow">
+                    <h2 className="font-bold mb-2">{t.ethicalNote}</h2>
+                    <p className="text-sm text-slate-700">
+                      Les richesses de plantation (sucre, café) reposaient souvent sur le travail d'esclaves africains et la coercition. Les empires maritimes ont aussi déplacé des peuples autochtones et extrait des ressources. Utilisez cette simulation pour relier décisions économiques et conséquences humaines.
+                    </p>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+            <div className="mt-8 text-center text-xs text-slate-500">© Simulation de classe à des fins pédagogiques. Simplifications historiques.</div>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
